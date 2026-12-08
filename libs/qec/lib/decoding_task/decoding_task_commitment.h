@@ -83,6 +83,9 @@ struct window_schedule {
   std::vector<variant_decoders> decoders;
   /// By ingest node: the sha256 the store records its template under.
   std::map<std::string, std::string> templates;
+  /// By ingest node: the rows of its shot no window finalizes, which only
+  /// unchecked_seams layers leave (unfinalized_rows()).
+  std::map<std::string, std::vector<std::size_t>> unfinalized_rows;
 };
 
 /// The windows of a @p num_rounds round shot and their dependencies.
@@ -112,7 +115,8 @@ std::size_t commitment_probe_rounds(const experiment_template &context,
 /// (F1-F4); that a window delivers every row of the rounds it commits,
 /// imports or sends to the row's finalizer, unless that is itself; that
 /// sends match receives, none twice; and that no commit column has an
-/// ambiguous parallel column.
+/// ambiguous parallel column. A row that only unchecked_seams layers hold
+/// may have no finalizer.
 /// @param store Where the layers' windows are built and read, once each, so
 /// the graph's nodes read the very windows checked; null to build them for
 /// the check alone. @p context must be the store's own template.
@@ -131,6 +135,14 @@ std::vector<task_graph_edge>
 name_receives_by_layer(std::vector<task_graph_edge> edges,
                        const std::map<std::string, std::string> &behind);
 
+/// The detector rows of @p schedule, a shot of @p layers that
+/// validate_commitment() accepts, that no window finalizes: rows only
+/// unchecked_seams layers hold. In row order.
+std::vector<std::size_t>
+unfinalized_rows(const experiment_template &context,
+                 const std::vector<window_layer> &layers,
+                 const window_schedule &schedule);
+
 /// Check a topology's windowed decoding before any node is built, and do
 /// nothing for a topology with no ingest, decode_window or predecode_window
 /// node. Every ingest node is fed by measurements alone and has a template.
@@ -145,7 +157,8 @@ name_receives_by_layer(std::vector<task_graph_edge> edges,
 /// itself. Two ingest nodes are two shots: no
 /// send joins their windows, and ones with different templates reach no
 /// common node. Each ingest node's layers and sends then pass
-/// validate_commitment().
+/// validate_commitment(); one with unchecked_seams layers warns how many
+/// rows of its longest probe shot no window finalizes.
 /// Each ingest node's template is registered in @p store, and its layers'
 /// windows are built there as validate_commitment() checks them.
 /// @return Each ingest node's layers, by node id: the decode_window nodes
